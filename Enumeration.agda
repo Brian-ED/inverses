@@ -1,0 +1,315 @@
+
+open import Function
+  using
+    ( Inverseˡ
+    ; Inverseʳ
+    ; Inverseᵇ
+    ; _∘_
+    ; _∘₂_
+    ; StrictlyInverseˡ
+    ; StrictlyInverseʳ
+    ; id
+    ; _$_
+    )
+open import Data.Product using (Σ; ∃; _×_; _,_; proj₁; proj₂; map-Σ; swap; uncurry) renaming (map₂ to map₂P)
+open import Data.Product.Properties using (,-injective; Σ-≡,≡→≡)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_; sym; subst; trans; refl; cong)
+open import Relation.Binary.PropositionalEquality.TrustMe using (trustMe)
+open import Data.Nat hiding (_≟_; _⊔_)
+open import Data.Fin
+open import Data.Fin.Permutation using (transpose; Permutation′; insert) renaming (id to idPerm)
+open import Data.Fin.Properties
+open import Data.List using (foldr; downFrom) renaming (map to mapL)
+open import Data.Empty using (⊥)
+open import Data.Unit using (⊤; tt)
+import Data.Sum.Base
+open import Relation.Nullary using (yes; no)
+open import Data.List.Fresh using ()
+
+module Enumeration where
+
+module VecFresh where
+  open import Level using (Level; _⊔_)
+  open import Data.Bool.Base using (true; false; if_then_else_)
+  open import Data.Unit.Polymorphic.Base renaming (⊤ to ⊤P)
+  open import Data.Product.Base using (∃; _×_; _,_; -,_; proj₁; proj₂)
+  open import Data.List.Relation.Unary.All using (All; []; _∷_)
+  open import Data.List.Relation.Unary.AllPairs using (AllPairs; []; _∷_)
+  open import Data.Maybe.Base as Maybe using (Maybe; just; nothing)
+  open import Data.Nat.Base using (ℕ; zero; suc)
+  open import Function.Base using (_∘′_; flip; id; _on_)
+  open import Relation.Nullary using (does)
+  open import Relation.Unary as U using (Pred)
+  open import Relation.Binary.Core using (Rel)
+  import Relation.Binary.Definitions as B using (Reflexive)
+  open import Relation.Nary using (_⇒_; ∀[_])
+  import Data.Vec as Vec
+
+  module _ {a} (A : Set a) {r} (R : Rel A r) where
+
+    data Vec# : ℕ → Set (a ⊔ r)
+    fresh : {n : ℕ} → (a : A) (as : Vec# n) → Set r
+
+    data Vec# where
+      []   : Vec# zero
+      cons : {n : ℕ} (a : A) (as : Vec# n) → fresh a as → Vec# (suc n)
+
+    -- Whenever R can be reconstructed by η-expansion (e.g. because it is
+    -- the erasure ⌊_⌋ of a decidable predicate, cf. Relation.Nary) or we
+    -- do not care about the proof, it is convenient to get back vec syntax.
+
+    infixr 5 _∷#_
+    pattern _∷#_ x xs = cons x xs _
+
+    fresh a []        = ⊤P
+    fresh a (x ∷# xs) = R a x × fresh a xs
+
+  -- Convenient notation for freshness making A and R implicit parameters
+  infix 5 _#_
+  _#_ : ∀ {aa} {A : Set aa} {r} {R : Rel A r} {n : ℕ} (a : A) (as : Vec# A R n) → Set r
+  _#_ = fresh _ _
+
+  module _ {a} {b} {A : Set a} {r} {R : Rel A r} {B : Set b} {s} {S : Rel B s} (f : A → B) (R⇒S : ∀[ R ⇒ (S on f) ]) where
+
+    map   : {n : ℕ} → Vec# A R n → Vec# B S n
+    map-# : ∀ {n : ℕ} {a} as → _#_ {n = n} a as → f a # map {n = n} as
+
+    map []             = []
+    map (cons a as ps) = cons (f a) (map as) (map-# as ps)
+
+    map-# []        _        = _
+    map-# (a ∷# as) (p , ps) = R⇒S p , map-# as ps
+
+  module _ {a} {b} {A : Set a} {n : ℕ} {B : Set b} {r} {R : Rel B r} (f : A → B) where
+
+    map₁ : Vec# A (R on f) n → Vec# B R n
+    map₁ = map f id
+
+  module _ {a} {A : Set a} {n : ℕ} {r} {R : Rel A r} {s} {S : Rel A s} (R⇒S : ∀[ R ⇒ S ]) where
+
+    map₂ : Vec# A R n → Vec# A S n
+    map₂ = map id R⇒S
+
+  length : ∀ {a} {A : Set a} {n : ℕ} → ∀ {r} → {R : Rel A r} → Vec# A R n → ℕ
+  length []        = 0
+  length (_ ∷# xs) = suc (length xs)
+
+  import Data.List.Fresh as F
+  open F using (List#)
+
+  module _ {a : Level} {A : Set a} {r} {R : Rel A r} where
+    toFreshList : {n : ℕ} → Vec# A R n → List# A R
+    toFreshList-# : ∀ {n : ℕ} {a} as → a # as → a F.# toFreshList {n = n} as
+
+    toFreshList [] = List#.[]
+    toFreshList (cons a x x₁) = List#.cons a (toFreshList x) (toFreshList-# x x₁)
+
+    toFreshList-# {zero} [] _ = _
+    toFreshList-# {_} (cons x xs x₁) (p , ps) = p , toFreshList-# xs ps
+
+    fromFreshList : (l : List# A R) → Vec# A R (F.length l)
+    fromFreshList-# : ∀ {n : ℕ} {a} {as : List# A R} → F._#_ a as → a # fromFreshList as
+
+    fromFreshList List#.[] = []
+    fromFreshList (List#.cons a x x₁) = cons a (fromFreshList x) (fromFreshList-# {F.length x} x₁)
+
+    fromFreshList-# {g} {a} {List#.[]} _ = _
+    fromFreshList-# {g} {a} {List#.cons a₁ b x₁} (fst , snd) = fst , fromFreshList-# {length (fromFreshList b)} snd
+
+    simplify-length : {n : ℕ} → (m : ℕ) → (as : Vec# A R n) → F.length (F.take m (toFreshList as)) ≡ m ⊓ n
+    simplify-length zero as = refl
+    simplify-length (suc m) [] = refl
+    simplify-length (suc m) (cons a as x) = cong suc (simplify-length m as)
+
+    take   : {n : ℕ} → (m : ℕ) → (as : Vec# A R n) → Vec# A R (m ⊓ n)
+    take-# : {n : ℕ} → ∀ m a (as : Vec# A R n) → a # as → a # take (m ⊓ n) as
+
+    take m x rewrite sym (simplify-length m x) = fromFreshList (F.take m (toFreshList x))
+
+    take-# {n} m aa as e
+      rewrite sym (simplify-length {n} m as)
+      rewrite sym (simplify-length {n} (F.length (F.take m (toFreshList as))) as)
+      = fromFreshList-# {n = n} (F.take-# (F.length (F.take m (toFreshList as))) aa (toFreshList as) (toFreshList-# as e))
+
+    drop : {n : ℕ} (m : ℕ) → Vec# A R n → Vec# A R (n ∸ m)
+    drop zero    as        = as
+    drop (suc n) []        = []
+    drop (suc n) (a ∷# as) = drop n as
+
+--    cut : {n : ℕ} (m : ℕ) → Vec# A R n → Vec# A R (m ⊓ n) × Vec# A R (n ∸ m)
+--    cut m as = take m as , drop m as
+--
+--
+--
+--    --take   : {n : ℕ} → (m : ℕ) → (as : Vec# A R n) → Vec# A R (m ⊓ n)
+--    --take-# : {n : ℕ} → ∀ m a (as : Vec# A R n) → a # as → a # take (m ⊓ n) as
+--
+--    uncut : {n : ℕ} (m : ℕ) → Vec# A R (m ⊓ n) → Vec# A R (n ∸ m) → Vec# A R n
+--    uncut-# : {n : ℕ} → ∀ m a (as1 : Vec# A R (m ⊓ n)) (as2 : Vec# A R (n ∸ m)) → a # uncut m as1 as2
+--
+--    uncut zero [] d = d
+--    uncut {zero} (suc m) [] d = d
+--    uncut {suc n} (suc m) (cons a t x) d = cons a (uncut {n} m t d) (uncut-# {n} m a t d)
+--
+--    uncut-# {zero} zero a [] [] = _
+--    uncut-# {zero} (suc _) a [] [] = _
+--    uncut-# {1} zero a [] (cons a₁ [] (Level.lift Data.Unit.tt)) = {!   !} , Level.lift Data.Unit.tt
+--    uncut-# {suc n} zero a [] (cons a₁ (cons a₂ as2 x) x₁) = {!   !} , {!   !}
+--    uncut-# {suc n} (suc m) a as1 as2 = {!   !}
+
+  ------------------------------------------------------------------------
+  -- Relationship to List and AllPairs
+
+  --toVec : {R : Rel A r} → Vec# A R n → ∃ (AllPairs R)
+  --toAll  : ∀ {R : Rel A r} {a} as → fresh {{!  Level.zero !}} {{!   !}} A R a as → All (R a) (proj₁ (toVec as))
+
+  --  toVec []             = -, []
+  --  toVec (cons x xs ps) = -, toAll xs ps ∷ proj₂ (toVec xs)
+
+  --toAll []        ps       = []
+  --toAll (a ∷# as) (p , ps) = p ∷ toAll as ps
+
+  open Vec using ([]; _∷_)
+
+  fromVec   : ∀ {a r} {A : Set a} {n} {R : Rel A r}     {xs : Vec.Vec A n} → AllPairs R (Vec.toList xs) → Vec# A R n
+  fromVec-# : ∀ {a r} {A : Set a} {n} {R : Rel A r} {x} {xs : Vec.Vec A n} (ps : AllPairs R (Vec.toList xs)) → All (R x) (Vec.toList xs) → _#_ {A = A} {n = n} x (fromVec ps)
+
+  fromVec {n = zero} {xs = []} [] = []
+  fromVec {n = suc n} {xs = x ∷ xs} (r ∷ rs) = cons x (fromVec rs) (fromVec-# rs r)
+
+  fromVec-# {n = zero} {xs = []} [] _ = _
+  fromVec-# {n = suc n} {xs = x₁ ∷ xs} (p ∷ ps) (r ∷ rs) = r , fromVec-# ps rs
+
+open VecFresh
+
+Permutation = foldr _×_ ⊤ ∘ mapL (Fin ∘ suc) ∘ downFrom
+
+Fin!ToPerm : ∀ n → Fin (n !) → Permutation n
+Fin!ToPerm zero zero = tt
+Fin!ToPerm (suc n) x = map₂P (Fin!ToPerm n) (remQuot {m = suc n} (n !) x)
+
+PermToFin! : ∀ n → Permutation n → Fin (n !)
+PermToFin! zero tt = zero
+PermToFin! (suc n) (fst , snd) = combine fst (PermToFin! n snd)
+
+FinPermInv : ∀ n → Inverseᵇ _≡_ _≡_ (Fin!ToPerm n) (PermToFin! n)
+FinPermInv zero .proj₁ x = refl
+FinPermInv (suc n) .proj₁ {fst , snd} {y₁} refl = trans
+  (cong (map₂P (Fin!ToPerm n)) (remQuot-combine fst (PermToFin! n snd)))
+  (cong (fst ,_) (FinPermInv n .proj₁ {snd} {PermToFin! n snd} refl))
+FinPermInv zero .proj₂ {zero} refl = refl
+FinPermInv (suc n) .proj₂ {j} refl = trans
+  (cong (combine (remQuot (n !) j .proj₁)) (FinPermInv n .proj₂ refl))
+  (combine-remQuot (n !) j)
+
+PermToFn : ∀ {n} → Permutation n → Permutation′ n
+PermToFn {zero} tt = idPerm
+PermToFn {suc n} (fst , snd) = insert (fromℕ n) fst (PermToFn snd)
+
+-- I don't think apply is useful yet, since I'm trying to define
+-- composition and doing it with functions instead of permutations feels wrong
+module apply where
+  open import Function.Bundles using (Inverse)
+  open Inverse using (to; from; inverse)
+
+  Apply : ∀ {n} → Permutation n → Fin n → Fin n
+  Apply {n} p f = PermToFn p .to f
+
+  UnApply : ∀ {n} → Permutation n → Fin n → Fin n
+  UnApply {n} p f = PermToFn p .from f
+
+  applyInverse : ∀ {n} → (p : Permutation n) → Inverseᵇ _≡_ _≡_ (Apply p) (UnApply p)
+  applyInverse {n} p = PermToFn {n} p .inverse
+
+import Level
+xx : Agda.Primitive.LevelUniv
+xx = Level.Level
+
+x1 : Fin!ToPerm 3 (# 0) ≡ (# 0 , # 0 , # 0 , tt) -- 0, 1, 2
+x2 : Fin!ToPerm 3 (# 1) ≡ (# 0 , # 1 , # 0 , tt) -- 1, 0, 2
+x3 : Fin!ToPerm 3 (# 2) ≡ (# 1 , # 0 , # 0 , tt) -- 0, 2, 1
+x4 : Fin!ToPerm 3 (# 3) ≡ (# 1 , # 1 , # 0 , tt) -- 1, 2, 0
+x5 : Fin!ToPerm 3 (# 4) ≡ (# 2 , # 0 , # 0 , tt) -- 2, 0, 1
+x6 : Fin!ToPerm 3 (# 5) ≡ (# 2 , # 1 , # 0 , tt) -- 2, 1, 0
+x1 = refl
+x2 = refl
+x3 = refl
+x4 = refl
+x5 = refl
+x6 = refl
+
+module PermutationAsUniqueVec where
+  open import Relation.Nary using (⌊_⌋)
+  open import Relation.Nullary.Decidable using (¬?)
+
+  PermutationVec : ℕ → Set
+  PermutationVec n = Vec# (Fin n) ⌊ ¬? ∘₂ _≟_ ⌋ n
+
+  -- (≍↕0){∾˝(0∾˘1+𝕩)⊸⊏˘⍒˘=⌜˜↕𝕨}´-⟜↕j0
+
+  open import Relation.Nary using (liftₙ)
+  open import Level renaming (suc to sucL; zero to zeroL)
+
+--  AppendToPermutation : ∀ {n} → PermutationVec n → Fin (suc n) → PermutationVec (suc n)
+--  AppendToPermutation {zero} [] zero = cons zero [] _
+--  AppendToPermutation {suc n} (cons a x x₂) x₁ = cons x₁ {!  !} {!  !}
+
+--  Fin!ToPermVec : ∀ {n} → Fin (n !) → PermutationVec n
+--  Fin!ToPermVec {0} zero       = []
+--  Fin!ToPermVec {suc n} x = AppendToPermutation (Fin!ToPermVec {n} (remQuot {suc n} (n !) x .proj₂)) (remQuot {suc n} (n !) x .proj₁)
+
+--  insertIntoPermutationVec : ∀ {n} → PermutationVec n → Fin n → PermutationVec (suc n)
+--  insertIntoPermutationVec {suc n} (cons a x y) zero = cons (inject₁ a) (cons (fromℕ (suc n)) (map inject₁ {!   !} x) {!   !}) {!   !}
+--    where
+--    f : Relation.Nary.∀[_] {{!   !}} {{!   !}} {{!   !}} {{!   !}} {! (⌊ ¬? ∘₂ _≟_ ⌋ Relation.Nary.⇒
+--        (⌊ ¬? ∘₂ _≟_ ⌋ Function.on inject₁))  !}
+--    f = {!   !}
+
+
+--  permToUniqueVec : ∀ {n} → Permutation n → PermutationVec n
+--  permToUniqueVec {zero} tt = [] , []
+--  permToUniqueVec {suc n} (fst , snd) = {!  permToUniqueVec {n} (snd) !}
+--
+--  uniqueVecToPerm : ∀ {n} → Vec (Fin n) n → Permutation n
+--  uniqueVecToPerm {n} v = {!   !}
+
+module Pair where
+  pairToFin : ∀ {n m} → Fin n × Fin m → Fin (n * m)
+  pairToFin (fst , snd) = combine fst snd
+
+  pairFromFin : ∀ {n m} → Fin (n * m) → Fin n × Fin m
+  pairFromFin {m = m} i = remQuot m i
+
+  pairInverse : ∀ {n m} → Inverseᵇ _≡_ _≡_ (pairToFin {n} {m}) (pairFromFin {n} {m})
+  pairInverse {n} {m} .proj₁ {v} refl = combine-remQuot {n} m v
+  pairInverse .proj₂ {a , b} refl = remQuot-combine a b
+
+module NOT where
+  not : Fin 2 → Fin 2
+  not zero = (suc zero)
+  not (suc zero) = zero
+
+  notInv : Inverseᵇ _≡_ _≡_ not not
+  notInv .proj₁ {zero} refl = refl
+  notInv .proj₁ {suc zero} refl = refl
+  notInv .proj₂ {zero} refl = refl
+  notInv .proj₂ {suc zero} refl = refl
+
+module ENUM where
+  open import Data.Integer renaming (ℤ to int)
+  open import Data.Integer.Properties
+  open import Data.Sum
+  open import Data.Product
+  open import Function
+
+  data [_]_≡_ (n : ℕ) : Fin n → Fin n → Set where
+    reflFin : (x : Fin n) → [ n ] x ≡ x
+  
+  reflToReflFin : (n : ℕ) → (x y : Fin n) → x ≡ y → [ n ] x ≡ y
+  reflToReflFin n x y refl = reflFin x
+
+  reflFinToRefl : (n : ℕ) → (x y : Fin n) → [ n ] x ≡ y → x ≡ y
+  reflFinToRefl n x y (reflFin x₁) = refl
+
+  unReflFin : (n : ℕ) → (x : Fin n) → ([ n ] x ≡ x) → Fin n
+  unReflFin n x (reflFin x₁) = x₁
