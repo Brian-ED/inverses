@@ -64,6 +64,9 @@ module VecFresh where
     fresh a []        = ⊤P
     fresh a (x ∷# xs) = R a x × fresh a xs
 
+    castLen : ∀ {x y} → x ≡ y → Vec# x → Vec# y 
+    castLen refl x₁ = x₁
+
   -- Convenient notation for freshness making A and R implicit parameters
   infix 5 _#_
   _#_ : ∀ {aa} {A : Set aa} {r} {R : Rel A r} {n : ℕ} (a : A) (as : Vec# A R n) → Set r
@@ -136,38 +139,17 @@ module VecFresh where
     drop (suc n) []        = []
     drop (suc n) (a ∷# as) = drop n as
 
---    cut : {n : ℕ} (m : ℕ) → Vec# A R n → Vec# A R (m ⊓ n) × Vec# A R (n ∸ m)
---    cut m as = take m as , drop m as
---
---
---
---    --take   : {n : ℕ} → (m : ℕ) → (as : Vec# A R n) → Vec# A R (m ⊓ n)
---    --take-# : {n : ℕ} → ∀ m a (as : Vec# A R n) → a # as → a # take (m ⊓ n) as
---
---    uncut : {n : ℕ} (m : ℕ) → Vec# A R (m ⊓ n) → Vec# A R (n ∸ m) → Vec# A R n
---    uncut-# : {n : ℕ} → ∀ m a (as1 : Vec# A R (m ⊓ n)) (as2 : Vec# A R (n ∸ m)) → a # uncut m as1 as2
---
---    uncut zero [] d = d
---    uncut {zero} (suc m) [] d = d
---    uncut {suc n} (suc m) (cons a t x) d = cons a (uncut {n} m t d) (uncut-# {n} m a t d)
---
---    uncut-# {zero} zero a [] [] = _
---    uncut-# {zero} (suc _) a [] [] = _
---    uncut-# {1} zero a [] (cons a₁ [] (Level.lift Data.Unit.tt)) = {!   !} , Level.lift Data.Unit.tt
---    uncut-# {suc n} zero a [] (cons a₁ (cons a₂ as2 x) x₁) = {!   !} , {!   !}
---    uncut-# {suc n} (suc m) a as1 as2 = {!   !}
-
   ------------------------------------------------------------------------
-  -- Relationship to List and AllPairs
+  -- Relationship to Vec and AllPairs
 
-  --toVec : {R : Rel A r} → Vec# A R n → ∃ (AllPairs R)
-  --toAll  : ∀ {R : Rel A r} {a} as → fresh {{!  Level.zero !}} {{!   !}} A R a as → All (R a) (proj₁ (toVec as))
+  toVec : ∀ {a r n} {A : Set a} {R : Rel A r} → Vec# A R n → ∃ (AllPairs R)
+  toAll : ∀ {a r n} {A : Set a} {R : Rel A r} {x} xs → fresh A R {n} x xs → All (R x) (proj₁ (toVec xs))
 
-  --  toVec []             = -, []
-  --  toVec (cons x xs ps) = -, toAll xs ps ∷ proj₂ (toVec xs)
+  toVec {n = zero} []         = -, []
+  toVec {n = n}(cons x xs ps) = -, toAll xs ps ∷ proj₂ (toVec xs)
 
-  --toAll []        ps       = []
-  --toAll (a ∷# as) (p , ps) = p ∷ toAll as ps
+  toAll []        ps       = []
+  toAll (a ∷# as) (p , ps) = p ∷ toAll as ps
 
   open Vec using ([]; _∷_)
 
@@ -284,16 +266,8 @@ module Pair where
   pairInverse {n} {m} .proj₁ {v} refl = combine-remQuot {n} m v
   pairInverse .proj₂ {a , b} refl = remQuot-combine a b
 
-module NOT where
-  not : Fin 2 → Fin 2
-  not zero = (suc zero)
-  not (suc zero) = zero
-
-  notInv : Inverseᵇ _≡_ _≡_ not not
-  notInv .proj₁ {zero} refl = refl
-  notInv .proj₁ {suc zero} refl = refl
-  notInv .proj₂ {zero} refl = refl
-  notInv .proj₂ {suc zero} refl = refl
+not : Permutation 2
+not = # 1 , # 0 , tt
 
 module ENUM where
   open import Data.Integer renaming (ℤ to int)
@@ -304,7 +278,7 @@ module ENUM where
 
   data [_]_≡_ (n : ℕ) : Fin n → Fin n → Set where
     reflFin : (x : Fin n) → [ n ] x ≡ x
-  
+
   reflToReflFin : (n : ℕ) → (x y : Fin n) → x ≡ y → [ n ] x ≡ y
   reflToReflFin n x y refl = reflFin x
 
