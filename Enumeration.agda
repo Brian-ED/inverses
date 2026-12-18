@@ -188,6 +188,11 @@ permToFn : ∀ {n} → Permutation n → Permutation′ n
 permToFn {zero} tt = idPerm
 permToFn {suc n} (fst , snd) = insert´ (fromℕ n) fst (permToFn snd)
 
+reverse : ∀ {n} → Permutation n → Permutation n
+reverse {n} p = Fin!ToPerm n (Data.Fin.opposite (PermToFin! n p))
+
+_ = reverse {2} (# 0 , # 0 , tt) ≡ (# 1 , # 0 , tt) ∋ refl
+
 -- I don't think apply is useful yet, since I'm trying to define
 -- composition and doing it with functions instead of permutations feels wrong
 module apply where
