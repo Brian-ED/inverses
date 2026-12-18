@@ -14,10 +14,9 @@ open import Function
 open import Data.Product using (Σ; ∃; _×_; _,_; proj₁; proj₂; map-Σ; swap; uncurry) renaming (map₂ to map₂P)
 open import Data.Product.Properties using (,-injective; Σ-≡,≡→≡)
 open import Relation.Binary.PropositionalEquality using (_≡_; _≢_; sym; subst; trans; refl; cong)
-open import Relation.Binary.PropositionalEquality.TrustMe using (trustMe)
 open import Data.Nat hiding (_≟_; _⊔_)
 open import Data.Fin
-open import Data.Fin.Permutation using (transpose; Permutation′; insert) renaming (id to idPerm)
+open import Data.Fin.Permutation using (transpose; Permutation′) renaming (insert to insert´; id to idPerm)
 open import Data.Fin.Properties
 open import Data.List using (foldr; downFrom) renaming (map to mapL)
 open import Data.Empty using (⊥)
@@ -184,9 +183,9 @@ FinPermInv (suc n) .proj₂ {j} refl = trans
   (cong (combine (remQuot (n !) j .proj₁)) (FinPermInv n .proj₂ refl))
   (combine-remQuot (n !) j)
 
-PermToFn : ∀ {n} → Permutation n → Permutation′ n
-PermToFn {zero} tt = idPerm
-PermToFn {suc n} (fst , snd) = insert (fromℕ n) fst (PermToFn snd)
+permToFn : ∀ {n} → Permutation n → Permutation′ n
+permToFn {zero} tt = idPerm
+permToFn {suc n} (fst , snd) = insert´ (fromℕ n) fst (permToFn snd)
 
 -- I don't think apply is useful yet, since I'm trying to define
 -- composition and doing it with functions instead of permutations feels wrong
@@ -195,17 +194,13 @@ module apply where
   open Inverse using (to; from; inverse)
 
   Apply : ∀ {n} → Permutation n → Fin n → Fin n
-  Apply {n} p f = PermToFn p .to f
+  Apply {n} p f = permToFn p .to f
 
   UnApply : ∀ {n} → Permutation n → Fin n → Fin n
-  UnApply {n} p f = PermToFn p .from f
+  UnApply {n} p f = permToFn p .from f
 
   applyInverse : ∀ {n} → (p : Permutation n) → Inverseᵇ _≡_ _≡_ (Apply p) (UnApply p)
-  applyInverse {n} p = PermToFn {n} p .inverse
-
-import Level
-xx : Agda.Primitive.LevelUniv
-xx = Level.Level
+  applyInverse {n} p = permToFn {n} p .inverse
 
 x1 : Fin!ToPerm 3 (# 0) ≡ (# 0 , # 0 , # 0 , tt) -- 0, 1, 2
 x2 : Fin!ToPerm 3 (# 1) ≡ (# 0 , # 1 , # 0 , tt) -- 1, 0, 2
@@ -256,18 +251,45 @@ module PermutationAsUniqueVec where
 --  uniqueVecToPerm {n} v = {!   !}
 
 module Pair where
-  pairToFin : ∀ {n m} → Fin n × Fin m → Fin (n * m)
-  pairToFin (fst , snd) = combine fst snd
+  toFin : ∀ {n m} → Fin n × Fin m → Fin (n * m)
+  toFin (fst , snd) = combine fst snd
 
-  pairFromFin : ∀ {n m} → Fin (n * m) → Fin n × Fin m
-  pairFromFin {m = m} i = remQuot m i
+  fromFin : ∀ {n m} → Fin (n * m) → Fin n × Fin m
+  fromFin {m = m} i = remQuot m i
 
-  pairInverse : ∀ {n m} → Inverseᵇ _≡_ _≡_ (pairToFin {n} {m}) (pairFromFin {n} {m})
-  pairInverse {n} {m} .proj₁ {v} refl = combine-remQuot {n} m v
-  pairInverse .proj₂ {a , b} refl = remQuot-combine a b
+  inverse : ∀ {n m} → Inverseᵇ _≡_ _≡_ (toFin {n} {m}) (fromFin {n} {m})
+  inverse {n} {m} .proj₁ {v} refl = combine-remQuot {n} m v
+  inverse .proj₂ {a , b} refl = remQuot-combine a b
 
 not : Permutation 2
-not = # 1 , # 0 , tt
+not = # 0 , # 0 , tt
+
+flip : Permutation 4
+flip = # 3 , # 1 , # 1 , # 0 , tt
+
+xorL : Permutation 4
+xorL = # 1 , # 1 , # 1 , # 0 , tt
+
+xorR : Permutation 4
+xorR = # 2 , # 2 , # 1 , # 0 , tt
+
+_ = # 0 ≡ apply.Apply not (# 1) ∋ refl
+_ = # 1 ≡ apply.Apply not (# 0) ∋ refl
+
+_ = Pair.toFin (#_ 0 {2}, #_ 0 {2}) ≡ apply.Apply flip (Pair.toFin (#_ 0 {2}, #_ 0 {2})) ∋ refl
+_ = Pair.toFin (#_ 1 {2}, #_ 0 {2}) ≡ apply.Apply flip (Pair.toFin (#_ 0 {2}, #_ 1 {2})) ∋ refl
+_ = Pair.toFin (#_ 0 {2}, #_ 1 {2}) ≡ apply.Apply flip (Pair.toFin (#_ 1 {2}, #_ 0 {2})) ∋ refl
+_ = Pair.toFin (#_ 1 {2}, #_ 1 {2}) ≡ apply.Apply flip (Pair.toFin (#_ 1 {2}, #_ 1 {2})) ∋ refl
+
+_ = Pair.toFin (#_ 0 {2}, #_ 0 {2}) ≡ apply.Apply xorL (Pair.toFin (#_ 0 {2}, #_ 0 {2})) ∋ refl
+_ = Pair.toFin (#_ 1 {2}, #_ 1 {2}) ≡ apply.Apply xorL (Pair.toFin (#_ 0 {2}, #_ 1 {2})) ∋ refl
+_ = Pair.toFin (#_ 1 {2}, #_ 0 {2}) ≡ apply.Apply xorL (Pair.toFin (#_ 1 {2}, #_ 0 {2})) ∋ refl
+_ = Pair.toFin (#_ 0 {2}, #_ 1 {2}) ≡ apply.Apply xorL (Pair.toFin (#_ 1 {2}, #_ 1 {2})) ∋ refl
+
+_ = Pair.toFin (#_ 0 {2}, #_ 0 {2}) ≡ apply.Apply xorR (Pair.toFin (#_ 0 {2}, #_ 0 {2})) ∋ refl
+_ = Pair.toFin (#_ 0 {2}, #_ 1 {2}) ≡ apply.Apply xorR (Pair.toFin (#_ 0 {2}, #_ 1 {2})) ∋ refl
+_ = Pair.toFin (#_ 1 {2}, #_ 1 {2}) ≡ apply.Apply xorR (Pair.toFin (#_ 1 {2}, #_ 0 {2})) ∋ refl
+_ = Pair.toFin (#_ 1 {2}, #_ 0 {2}) ≡ apply.Apply xorR (Pair.toFin (#_ 1 {2}, #_ 1 {2})) ∋ refl
 
 module ENUM where
   open import Data.Integer renaming (ℤ to int)
