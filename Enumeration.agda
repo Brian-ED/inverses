@@ -10,6 +10,7 @@ open import Function
     ; StrictlyInverseʳ
     ; id
     ; _$_
+    ; _∋_
     )
 open import Data.Product using (Σ; ∃; _×_; _,_; proj₁; proj₂; map-Σ; swap; uncurry) renaming (map₂ to map₂P)
 open import Data.Product.Properties using (,-injective; Σ-≡,≡→≡)
@@ -202,18 +203,12 @@ module apply where
   applyInverse : ∀ {n} → (p : Permutation n) → Inverseᵇ _≡_ _≡_ (Apply p) (UnApply p)
   applyInverse {n} p = permToFn {n} p .inverse
 
-x1 : Fin!ToPerm 3 (# 0) ≡ (# 0 , # 0 , # 0 , tt) -- 0, 1, 2
-x2 : Fin!ToPerm 3 (# 1) ≡ (# 0 , # 1 , # 0 , tt) -- 1, 0, 2
-x3 : Fin!ToPerm 3 (# 2) ≡ (# 1 , # 0 , # 0 , tt) -- 0, 2, 1
-x4 : Fin!ToPerm 3 (# 3) ≡ (# 1 , # 1 , # 0 , tt) -- 1, 2, 0
-x5 : Fin!ToPerm 3 (# 4) ≡ (# 2 , # 0 , # 0 , tt) -- 2, 0, 1
-x6 : Fin!ToPerm 3 (# 5) ≡ (# 2 , # 1 , # 0 , tt) -- 2, 1, 0
-x1 = refl
-x2 = refl
-x3 = refl
-x4 = refl
-x5 = refl
-x6 = refl
+_ = Fin!ToPerm 3 (# 0) ≡ (# 0 , # 0 , # 0 , tt) ∋ refl -- 0, 1, 2
+_ = Fin!ToPerm 3 (# 1) ≡ (# 0 , # 1 , # 0 , tt) ∋ refl -- 1, 0, 2
+_ = Fin!ToPerm 3 (# 2) ≡ (# 1 , # 0 , # 0 , tt) ∋ refl -- 0, 2, 1
+_ = Fin!ToPerm 3 (# 3) ≡ (# 1 , # 1 , # 0 , tt) ∋ refl -- 1, 2, 0
+_ = Fin!ToPerm 3 (# 4) ≡ (# 2 , # 0 , # 0 , tt) ∋ refl -- 2, 0, 1
+_ = Fin!ToPerm 3 (# 5) ≡ (# 2 , # 1 , # 0 , tt) ∋ refl -- 2, 1, 0
 
 module PermutationAsUniqueVec where
   open import Relation.Nary using (⌊_⌋)
