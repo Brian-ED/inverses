@@ -188,11 +188,6 @@ permToFn : ∀ {n} → Permutation n → Permutation′ n
 permToFn {zero} tt = idPerm
 permToFn {suc n} (fst , snd) = insert´ (fromℕ n) fst (permToFn snd)
 
-reverse : ∀ {n} → Permutation n → Permutation n
-reverse {n} p = Fin!ToPerm n (Data.Fin.opposite (PermToFin! n p))
-
-_ = reverse {2} (# 0 , # 0 , tt) ≡ (# 1 , # 0 , tt) ∋ refl
-
 -- I don't think apply is useful yet, since I'm trying to define
 -- composition and doing it with functions instead of permutations feels wrong
 module apply where
@@ -290,6 +285,16 @@ _ = Pair.toFin (#_ 0 {2}, #_ 0 {2}) ≡ apply.Apply xorR (Pair.toFin (#_ 0 {2}, 
 _ = Pair.toFin (#_ 0 {2}, #_ 1 {2}) ≡ apply.Apply xorR (Pair.toFin (#_ 0 {2}, #_ 1 {2})) ∋ refl
 _ = Pair.toFin (#_ 1 {2}, #_ 1 {2}) ≡ apply.Apply xorR (Pair.toFin (#_ 1 {2}, #_ 0 {2})) ∋ refl
 _ = Pair.toFin (#_ 1 {2}, #_ 0 {2}) ≡ apply.Apply xorR (Pair.toFin (#_ 1 {2}, #_ 1 {2})) ∋ refl
+
+reverse-by-case : ∀ {n} → Permutation n
+reverse-by-case {zero} = tt
+reverse-by-case {suc n} = zero , reverse-by-case {n}
+-- Can be one-lined: Fin!ToPerm n (Data.Fin.cast (sym (∸-suc (>-nonZero⁻¹ (n !) {{n !≢0}}))) zero)
+
+_ = (                  tt) ≡ (Fin!ToPerm 0 ∘ apply.Apply reverse-by-case ∘ PermToFin! 0) (                  tt) ∋ refl
+_ = (            # 0 , tt) ≡ (Fin!ToPerm 1 ∘ apply.Apply reverse-by-case ∘ PermToFin! 1) (            # 0 , tt) ∋ refl
+_ = (      # 0 , # 0 , tt) ≡ (Fin!ToPerm 2 ∘ apply.Apply reverse-by-case ∘ PermToFin! 2) (      # 1 , # 0 , tt) ∋ refl
+_ = (# 0 , # 1 , # 0 , tt) ≡ (Fin!ToPerm 3 ∘ apply.Apply reverse-by-case ∘ PermToFin! 3) (# 2 , # 0 , # 0 , tt) ∋ refl
 
 module ENUM where
   open import Data.Integer renaming (ℤ to int)
