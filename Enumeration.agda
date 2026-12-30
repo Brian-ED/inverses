@@ -14,10 +14,10 @@ open import Function
     )
 open import Data.Product using (Σ; ∃; _×_; _,_; proj₁; proj₂; map-Σ; swap; uncurry) renaming (map₂ to map₂P)
 open import Data.Product.Properties using (,-injective; Σ-≡,≡→≡)
-open import Relation.Binary.PropositionalEquality using (_≡_; _≢_; sym; subst; trans; refl; cong)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_; sym; subst; trans; refl; erefl; cong)
 open import Data.Nat hiding (_≟_; _⊔_)
 open import Data.Fin
-open import Data.Fin.Permutation using (transpose; Permutation′) renaming (insert to insert´; id to idPerm)
+open import Data.Fin.Permutation using (Permutation′) renaming (insert to insert´; id to idPerm´; transpose to transpose´; remove to remove´)
 open import Data.Fin.Properties
 open import Data.List using (foldr; downFrom) renaming (map to mapL)
 open import Data.Empty using (⊥)
@@ -25,6 +25,8 @@ open import Data.Unit using (⊤; tt)
 import Data.Sum.Base
 open import Relation.Nullary using (yes; no)
 open import Data.List.Fresh using ()
+open import Data.Nat.Properties using (n<1+n)
+import Data.Vec as Vec
 
 module Enumeration where
 
@@ -43,7 +45,6 @@ module VecFresh where
   open import Relation.Binary.Core using (Rel)
   import Relation.Binary.Definitions as B using (Reflexive)
   open import Relation.Nary using (_⇒_; ∀[_])
-  import Data.Vec as Vec
 
   module _ {a} (A : Set a) {r} (R : Rel A r) where
 
@@ -64,7 +65,7 @@ module VecFresh where
     fresh a []        = ⊤P
     fresh a (x ∷# xs) = R a x × fresh a xs
 
-    castLen : ∀ {x y} → x ≡ y → Vec# x → Vec# y 
+    castLen : ∀ {x y} → x ≡ y → Vec# x → Vec# y
     castLen refl x₁ = x₁
 
   -- Convenient notation for freshness making A and R implicit parameters
@@ -162,8 +163,6 @@ module VecFresh where
   fromVec-# {n = zero} {xs = []} [] _ = _
   fromVec-# {n = suc n} {xs = x₁ ∷ xs} (p ∷ ps) (r ∷ rs) = r , fromVec-# ps rs
 
-open VecFresh
-
 Permutation = foldr _×_ ⊤ ∘ mapL (Fin ∘ suc) ∘ downFrom
 
 Fin!ToPerm : ∀ n → Fin (n !) → Permutation n
@@ -184,9 +183,18 @@ FinPermInv (suc n) .proj₂ {j} refl = trans
   (cong (combine (remQuot (n !) j .proj₁)) (FinPermInv n .proj₂ refl))
   (combine-remQuot (n !) j)
 
-permToFn : ∀ {n} → Permutation n → Permutation′ n
-permToFn {zero} tt = idPerm
-permToFn {suc n} (fst , snd) = insert´ (fromℕ n) fst (permToFn snd)
+permToFn : ∀ n → Permutation n → Permutation′ n
+permToFn (zero) tt = idPerm´
+permToFn (suc n) (fst , snd) = insert´ (fromℕ n) fst (permToFn n snd)
+
+fnToPerm : ∀ n → Permutation′ n → Permutation n
+fnToPerm zero p = tt
+fnToPerm (suc n) f@record { to = to ; from = from ; to-cong = to-cong ; from-cong = from-cong ; inverse = inverse }
+  = to (fromℕ n) , fnToPerm n (remove´ (fromℕ n) f)
+
+--PermToFnInv : ∀ n → StrictlyInverseʳ _≡_ (permToFn n) (fnToPerm n)
+--PermToFnInv zero tt = refl
+--PermToFnInv (suc n) (i , snd) = Σ-≡,≡→≡ ({!   !} , {!   !}) --Σ-≡,≡→≡ ({!  !} , {!   !})
 
 -- I don't think apply is useful yet, since I'm trying to define
 -- composition and doing it with functions instead of permutations feels wrong
@@ -195,36 +203,91 @@ module apply where
   open Inverse using (to; from; inverse)
 
   Apply : ∀ {n} → Permutation n → Fin n → Fin n
-  Apply {n} p f = permToFn p .to f
+  Apply {n} p f = permToFn n p .to f
 
   UnApply : ∀ {n} → Permutation n → Fin n → Fin n
-  UnApply {n} p f = permToFn p .from f
+  UnApply {n} p f = permToFn n p .from f
 
   applyInverse : ∀ {n} → (p : Permutation n) → Inverseᵇ _≡_ _≡_ (Apply p) (UnApply p)
-  applyInverse {n} p = permToFn {n} p .inverse
+  applyInverse {n} p = permToFn n p .inverse
 
-_ = Fin!ToPerm 3 (# 0) ≡ (# 0 , # 0 , # 0 , tt) ∋ refl -- 0, 1, 2
-_ = Fin!ToPerm 3 (# 1) ≡ (# 0 , # 1 , # 0 , tt) ∋ refl -- 1, 0, 2
-_ = Fin!ToPerm 3 (# 2) ≡ (# 1 , # 0 , # 0 , tt) ∋ refl -- 0, 2, 1
-_ = Fin!ToPerm 3 (# 3) ≡ (# 1 , # 1 , # 0 , tt) ∋ refl -- 1, 2, 0
-_ = Fin!ToPerm 3 (# 4) ≡ (# 2 , # 0 , # 0 , tt) ∋ refl -- 2, 0, 1
-_ = Fin!ToPerm 3 (# 5) ≡ (# 2 , # 1 , # 0 , tt) ∋ refl -- 2, 1, 0
+idPerm : ∀ {n} → Permutation n
+idPerm {zero} = tt
+idPerm {suc n} = fromℕ n , idPerm {n}
+
+open import Data.Bool using (true; false; if_then_else_)
+open import Data.Bool.Properties using (if-cong; if-eta)
+
+X≢ᵇsucX : ∀ n → (n ≡ᵇ suc n) ≡ false
+X≢ᵇsucX zero = refl
+X≢ᵇsucX (suc n) = X≢ᵇsucX n
+
+X≡ᵇY→X≡Y : ∀ n m → (n ≡ᵇ m) ≡ true → n ≡ m
+X≡ᵇY→X≡Y zero zero refl = refl
+X≡ᵇY→X≡Y (suc n) (suc m) x = cong suc (X≡ᵇY→X≡Y n m x)
+
+
+X<ᵇsucX : ∀ n → (n <ᵇ suc n) ≡ true
+X<ᵇsucX zero = refl
+X<ᵇsucX (suc n) = X<ᵇsucX n
+
+lower₁FromTopNoProof : ∀ {n} → Fin (suc (suc n)) → Fin (suc (suc n)) → Fin (suc n)
+lower₁FromTopNoProof {zero} rem zero = zero
+lower₁FromTopNoProof {zero} rem (suc zero) = zero
+lower₁FromTopNoProof {suc n} zero zero = suc zero
+lower₁FromTopNoProof {suc n} (suc rem) zero = zero
+lower₁FromTopNoProof {suc n} zero (suc i) = i
+lower₁FromTopNoProof {suc n} (suc removed) (suc i) = inject₁ (lower₁FromTopNoProof {n} removed i) -- suc (lower₁FromTopNoProof {n} removed i)
+
+fnToPerm2 : ∀ {n} → (f : Fin n → Fin n) → Permutation n
+fnToPerm2 {zero} f = tt
+fnToPerm2 {suc zero} f = zero , tt
+fnToPerm2 {2+ n} f = f (fromℕ (suc n)) , fnToPerm2 (lower₁FromTopNoProof (f (fromℕ (suc n))) ∘ f ∘ inject₁)
+
+rot1Perm : ∀ {n} → Permutation n → Permutation n
+rot1Perm {zero} tt = tt
+rot1Perm {suc zero} (zero , tt) = zero , tt
+rot1Perm {2+ n} (zero , snd) = fromℕ (suc n) , snd
+rot1Perm {2+ n} (suc fst , snd) = inject₁ fst , rot1Perm snd
+
+_ = (rot1Perm (# 0 , # 0 , # 0 , tt)) ≡ (# 2 , # 0 , # 0 , tt) ∋ refl
+_ = (rot1Perm (# 2 , # 1 , # 0 , tt)) ≡ (suc (zero {1}) , # 0 , # 0 , tt) ∋ refl
+
+-- TODO Transpose List
+open import Data.List using ([]) renaming (_∷_ to _∷L_; map to mapL)
+open import Data.Product using () renaming (map to mapP)
+open import Data.Fin.Permutation.Transposition.List using (TranspositionList)
+toTranspositionList : ∀ n → Permutation n → TranspositionList n
+toTranspositionList zero tt = []
+toTranspositionList (suc n) (fst , snd) = (zero , fst) ∷L mapL (mapP suc suc) (toTranspositionList n snd)
+
+--fromTranspositionList : ∀ n → TranspositionList n → Permutation n
+--fromTranspositionList n [] = idPerm {n}
+--fromTranspositionList (suc n) (x ∷L x₁) = {!   !} , {!   !}
+
+_ = Fin!ToPerm 3 (# 0) ≡ (# 0 , # 0 , # 0 , tt) ∋ refl -- 2, 1, 0
+_ = Fin!ToPerm 3 (# 1) ≡ (# 0 , # 1 , # 0 , tt) ∋ refl -- 2, 0, 1
+_ = Fin!ToPerm 3 (# 2) ≡ (# 1 , # 0 , # 0 , tt) ∋ refl -- 1, 2, 0
+_ = Fin!ToPerm 3 (# 3) ≡ (# 1 , # 1 , # 0 , tt) ∋ refl -- 0, 2, 1
+_ = Fin!ToPerm 3 (# 4) ≡ (# 2 , # 0 , # 0 , tt) ∋ refl -- 1, 0, 2
+_ = Fin!ToPerm 3 (# 5) ≡ (# 2 , # 1 , # 0 , tt) ∋ refl -- 0, 1, 2
 
 module PermutationAsUniqueVec where
   open import Relation.Nary using (⌊_⌋)
   open import Relation.Nullary.Decidable using (¬?)
-
+  open VecFresh
+  
+  PermutationVecDec : ℕ → Set
+  PermutationVecDec n = Vec# (Fin n) ⌊ ¬? ∘₂ _≟_ ⌋ n
   PermutationVec : ℕ → Set
-  PermutationVec n = Vec# (Fin n) ⌊ ¬? ∘₂ _≟_ ⌋ n
-
+  PermutationVec n = Vec# (Fin n) (λ x y → x ≡ y → ⊥) n
   -- (≍↕0){∾˝(0∾˘1+𝕩)⊸⊏˘⍒˘=⌜˜↕𝕨}´-⟜↕j0
 
   open import Relation.Nary using (liftₙ)
   open import Level renaming (suc to sucL; zero to zeroL)
 
---  AppendToPermutation : ∀ {n} → PermutationVec n → Fin (suc n) → PermutationVec (suc n)
---  AppendToPermutation {zero} [] zero = cons zero [] _
---  AppendToPermutation {suc n} (cons a x x₂) x₁ = cons x₁ {!  !} {!  !}
+  --permToPermutationVec : ∀ {n} → Permutation n → PermutationVec n
+  --permToPermutationVec {suc n} (x , xs) = cons zero (map suc {!   !} (permToPermutationVec xs)) {!  !}
 
 --  Fin!ToPermVec : ∀ {n} → Fin (n !) → PermutationVec n
 --  Fin!ToPermVec {0} zero       = []
@@ -295,6 +358,23 @@ _ = (                  tt) ≡ (Fin!ToPerm 0 ∘ apply.Apply reverse-by-case ∘
 _ = (            # 0 , tt) ≡ (Fin!ToPerm 1 ∘ apply.Apply reverse-by-case ∘ PermToFin! 1) (            # 0 , tt) ∋ refl
 _ = (      # 0 , # 0 , tt) ≡ (Fin!ToPerm 2 ∘ apply.Apply reverse-by-case ∘ PermToFin! 2) (      # 1 , # 0 , tt) ∋ refl
 _ = (# 0 , # 1 , # 0 , tt) ≡ (Fin!ToPerm 3 ∘ apply.Apply reverse-by-case ∘ PermToFin! 3) (# 2 , # 0 , # 0 , tt) ∋ refl
+
+-- Also known as Grade or ⍋
+--invertPerm : ∀ {n} → Permutation n → Permutation n
+--invertPerm {zero} tt = tt
+--invertPerm {suc n} (fst , snd) = {!  move the 0 right `fst` times !} (0 , invertPerm snd)
+
+open VecFresh
+permMat = λ n → Vec# (Fin n) (λ x y → x ≡ y → ⊥) n
+
+--permToPermMat : ∀ {n} → Permutation n → permMat n
+--permToPermMat {zero} tt = []
+--permToPermMat {suc n} (fst , snd) = cons zero (map {!   !} {!   !} {n} (permToPermMat {n} snd)) {!   !}
+
+--transpose : ∀ {n} → permMat n → permMat n
+--transpose {zero} [] = []
+--transpose {suc n} (cons as ass r) = map {!   !} {!   !} {!   !}
+
 
 module ENUM where
   open import Data.Integer renaming (ℤ to int)
