@@ -1,10 +1,9 @@
-open import Function using (_∘_; id; _∋_)
-open import Relation.Binary.PropositionalEquality using (_≡_; refl; trans; cong; sym)
-open import Level
+open import Function using (_∘_; _∋_)
+open import Relation.Binary.PropositionalEquality using (_≡_; refl; cong; sym)
+open import Level using (Level; zero; suc; _⊔_)
 open import Data.Nat using (ℕ; _+_)
-open import Data.Nat.Properties
-open import Data.Product
-open import Data.Product.Properties
+open import Data.Nat.Properties using (+-identityˡ; +-identityʳ; +-assoc)
+open import Data.Product using (_×_; _,_; uncurry; map₁; map₂; map; swap; proj₁; proj₂)
 
 module Monad where
 
